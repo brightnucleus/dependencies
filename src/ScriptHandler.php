@@ -21,6 +21,38 @@ namespace BrightNucleus\Dependency;
 class ScriptHandler extends AbstractDependencyHandler {
 
 	/**
+	 * Register a script using the installed WordPress signature.
+	 *
+	 * @param array|null $args Script configuration.
+	 */
+	public function register( $args = null ) {
+		parent::register( $this->script_args( $args ) );
+	}
+
+	/**
+	 * Enqueue a script using the same options as registration.
+	 *
+	 * @param array|null $args Script configuration.
+	 */
+	public function enqueue( $args = null ) {
+		parent::enqueue( $this->script_args( $args ) );
+	}
+
+	/**
+	 * WordPress 6.3 renamed the fifth parameter to $args and still accepts a
+	 * boolean. Keep both names so Invoker can match the installed signature.
+	 *
+	 * @param array|null $args Script configuration.
+	 * @return array|null
+	 */
+	private function script_args( $args ) {
+		if ( is_array( $args ) && isset( $args['in_footer'] ) && ! array_key_exists( 'args', $args ) ) {
+			$args['args'] = $args['in_footer'];
+		}
+		return $args;
+	}
+
+	/**
 	 * Get the name of the function that is used for registering the dependency.
 	 *
 	 * @since 0.1.0

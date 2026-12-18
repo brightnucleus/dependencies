@@ -59,6 +59,7 @@ abstract class AbstractDependencyHandler implements DependencyHandlerInterface {
 	 *                                  called.
 	 */
 	public function enqueue( $args = null ) {
+		$args = $args ?? array();
 		if ( array_key_exists( 'handle', $args )
 			&& $this->is_enqueued( $args['handle'] ) ) {
 			return;
