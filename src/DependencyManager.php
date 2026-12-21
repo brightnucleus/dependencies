@@ -71,6 +71,13 @@ class DependencyManager implements DependencyManagerInterface {
 	protected $enqueue_immediately;
 
 	/**
+	 * Last inline code accepted by WordPress for each handle in this manager.
+	 *
+	 * @var string[]
+	 */
+	private $inline_scripts = array();
+
+	/**
 	 * Instantiate DependencyManager object.
 	 *
 	 * @since 0.1.0
@@ -258,6 +265,9 @@ class DependencyManager implements DependencyManagerInterface {
 	 * @return bool Returns whether the handle was found or not.
 	 */
 	protected function enqueue_internal_handle( $handle, $context = null ) {
+		if ( is_string( $context ) ) {
+			$context = $this->validate_context( $context );
+		}
 		list( $dependency_type, $dependency ) = $this->get_dependency_array( $handle );
 		$context['dependency_type']           = $dependency_type;
 
@@ -376,7 +386,7 @@ class DependencyManager implements DependencyManagerInterface {
 			$data = $data( $context );
 		}
 
-		\wp_localize_script( $dependency['handle'], $localize['name'], $data );
+		wp_localize_script( $dependency['handle'], $localize['name'], $data );
 		$already_localized[ $dependency['handle'] ] = true;
 	}
 
@@ -401,7 +411,14 @@ class DependencyManager implements DependencyManagerInterface {
 			$inline_script = $inline_script( $context );
 		}
 
-		\wp_add_inline_script( $dependency['handle'], $inline_script );
+		$handle = $dependency['handle'];
+		if ( isset( $this->inline_scripts[ $handle ] ) && $this->inline_scripts[ $handle ] === $inline_script ) {
+			return;
+		}
+
+		if ( wp_add_inline_script( $handle, $inline_script ) ) {
+			$this->inline_scripts[ $handle ] = $inline_script;
+		}
 	}
 
 	/**
@@ -465,6 +482,9 @@ class DependencyManager implements DependencyManagerInterface {
 	 */
 	protected function register_dependency( $dependency, $dependency_key, $context = null ) {
 		$handler = $this->handlers[ $context['dependency_type'] ];
+		if ( isset( $dependency['add_inline'], $this->inline_scripts[ $dependency_key ] ) && ! $handler->is_registered( $dependency_key ) ) {
+			unset( $this->inline_scripts[ $dependency_key ] );
+		}
 		$handler->register( $dependency );
 
 		if ( $this->enqueue_immediately ) {
@@ -486,7 +506,7 @@ class DependencyManager implements DependencyManagerInterface {
 		$priority = $this->get_priority( $dependency );
 
 		foreach ( array( 'wp_enqueue_scripts', 'admin_enqueue_scripts' ) as $hook ) {
-			\add_action( $hook, array( $this, 'enqueue' ), $priority, 1 );
+			add_action( $hook, array( $this, 'enqueue' ), $priority, 1 );
 		}
 
 		$this->maybe_localize( $dependency, $context );

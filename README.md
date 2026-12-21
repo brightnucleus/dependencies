@@ -16,6 +16,7 @@ This is a WordPress dependencies component that lets you define dependencies thr
 ## Table Of Contents
 
 * [Installation](#installation)
+	* [Upgrading from 0.3.x](#upgrading-from-03x)
 * [Basic Usage](#basic-usage)
 	* [Configuration File](#configuration-file)
 	* [Initialization](#initialization)
@@ -36,6 +37,29 @@ The best way to use this component is through Composer:
 composer require brightnucleus/dependencies
 ```
 
+### Upgrading from 0.3.x
+
+The proposed **0.4.0** requires PHP 8.0+, Config 0.5+, Contracts 0.2+,
+Exceptions 0.3+ and Invoker 0.2+. On older PHP, keep `^0.3` and your
+working lock file. That constraint stays on 0.3.x even after upgrading PHP.
+
+After publication, change the constraint to `^0.4` on PHP 8.0+ and update
+the Bright Nucleus dependencies together. Check the versions bundled by
+each active plugin. Config v0.5.1 fails to load on PHP 8.0. Config v0.5.0
+works there. In standalone applications without `_()`, Invoker v0.3.0
+cannot report missing handles correctly.
+
+Keep using `in_footer` across WordPress versions. On WordPress 6.3 and
+later, explicit `args` take precedence, including `strategy` and
+`in_footer`. Check where scripts load after upgrading. On those versions
+0.3.5 ignored the legacy footer flag.
+
+An omitted or null argument to a handler's `enqueue()` now follows the
+same missing-handle error path as an empty array. A hook suffix passed to
+`enqueue_handle()` is available as `$context['wp_context']`. Mixing
+automatic registration with manual enqueueing no longer appends identical
+inline code twice. Different callback results are still appended.
+
 ## Basic Usage
 
 ### Configuration File
@@ -46,8 +70,10 @@ To use the `DependencyManager`, you first need to create a config file ( see [`b
 
 // Configure all your styles and scripts here.
 $dependencies_config = [
-	'styles'   => [ <individual style dependencies go here> ],
-	'scripts'  => [ <individual script dependencies go here> ],
+	'styles'   => [],
+	'scripts'  => [
+		[ 'handle' => 'example', 'src' => '/example.js', 'in_footer' => true ],
+	],
 	'handlers' => [
 		'scripts' => 'BrightNucleus\Dependency\ScriptHandler',
 		'styles'  => 'BrightNucleus\Dependency\StyleHandler',
@@ -55,9 +81,11 @@ $dependencies_config = [
 ];
 
 // Pass the Config to the 'DependencyManager', with a vendor/package prefix.
-return 'BrightNucleus' => [
-	'Example' => [
-		'DependencyManager' => $dependencies_config,
+return [
+	'BrightNucleus' => [
+		'Example' => [
+			'DependencyManager' => $dependencies_config,
+		],
 	],
 ];
 ```
@@ -157,21 +185,25 @@ class ExamplePlugin {
 
 ### Conditional Registration
 
-For each dependency, you can add an `is_needed` key that will be checked to decide whether the dependency should be loaded or not. `is_needed` can be any expression that gets evaluated as a boolean, or a closure ( `callable` ).
+Use an `is_needed` callback to decide whether to enqueue a registered dependency.
 
-If `is_needed` contains a closure, the closure will be executed and gets an argument `$context` that it can use to make an informed decision. The code that calls the initial `DependencyManager::register()` can pass any useful value into `$context` and can thus communicate with these `is_needed` closures.
+The callback receives the enqueue context. A WordPress admin hook suffix is
+available as `$context['wp_context']`. For manual requests, pass the context
+to `enqueue_handle()`.
 
 Example of an `is_needed` key in a config:
 
 ```PHP
 <?php
 $dependencies_config = [
-	'script' => [
-		'handle' => 'test_script',
-		'is_needed' => function ( $context ) {
-			return array_key_exists( 'page_template', $context )
-			&& 'test-template' === $context['page_template'];
-		},
+	'scripts' => [
+		[
+			'handle'    => 'test_script',
+			'src'       => '/editor.js',
+			'is_needed' => function ( $context ) {
+				return 'edit.php' === ( $context['wp_context'] ?? '' );
+			},
+		],
 	],
 ];
 ```
@@ -234,7 +266,7 @@ When your `bn-example-script.js` file executes, it will immediately be followed 
 
 ### Custom Context Data
 
-Custom data can be passed through the `DependencyManager` using the `$context` argument. This can be used in your `is_needed` closures to control registeration and enqueueing.
+Custom data can be passed through the `DependencyManager` using the `$context` argument. Automatic registration passes this context to localization and inline callbacks. The enqueue hooks supply their own context to `is_needed`.
 
 If you call the `DependencyManager::register()` method directly, you can just add the `$context` argument to that call.
 ```PHP

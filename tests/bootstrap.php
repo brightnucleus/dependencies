@@ -101,6 +101,21 @@ function wp_localize_script( $handle, $name, $data ) {
 }
 
 /**
+ * Record inline scripts accepted by the registry.
+ *
+ * @param string $handle Script name.
+ * @param string $code   Script contents.
+ * @return bool
+ */
+function wp_add_inline_script( $handle, $code ) {
+	if ( ! wp_script_is( $handle, 'registered' ) ) {
+		return false;
+	}
+	$GLOBALS['bn_assets']['inline'][ $handle ][] = $code;
+	return true;
+}
+
+/**
  * Capture the manager callback at each hook priority.
  *
  * @param string   $hook          Hook name.

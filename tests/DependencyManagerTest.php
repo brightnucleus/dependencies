@@ -34,6 +34,82 @@ final class DependencyManagerTest extends TestCase {
 		unset( $GLOBALS['bn_assets'] );
 	}
 
+	/**
+	 * Overrides must stay local to this process so other tests use global functions.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_wordpress_calls_honor_namespaced_functions(): void {
+		require __DIR__ . '/namespaced-functions.php';
+
+		foreach ( array( new ScriptHandler(), new StyleHandler() ) as $handler ) {
+			self::assertTrue( $handler->is_registered( 'external' ) );
+			self::assertTrue( $handler->is_enqueued( 'external' ) );
+		}
+
+		$script  = array(
+			'handle'     => 'example',
+			'src'        => '/example.js',
+			'localize'   => array(
+				'name' => 'exampleData',
+				'data' => array( 'enabled' => true ),
+			),
+			'add_inline' => 'example();',
+		);
+		$manager = new DependencyManager( ConfigFactory::create( array( 'scripts' => array( $script ) ) ) );
+		$manager->register();
+		$calls = $GLOBALS['bn_assets']['overrides'];
+		$hook  = array( array( $manager, 'enqueue' ), 10, 1 );
+		self::assertSame( $hook, $calls['wp_enqueue_scripts'] );
+		self::assertSame( $hook, $calls['admin_enqueue_scripts'] );
+		self::assertSame( $script['localize']['data'], $calls['example']['exampleData'] );
+		self::assertSame( $script['add_inline'], $calls['example']['inline'] );
+	}
+
+	/** A WordPress admin hook suffix has the same meaning on both enqueue paths. */
+	public function test_manual_enqueue_accepts_a_hook_suffix(): void {
+		$script  = array(
+			'handle'    => 'editor',
+			'src'       => '/editor.js',
+			'is_needed' => static fn( $context ) => 'edit.php' === $context['wp_context'],
+		);
+		$manager = new DependencyManager( ConfigFactory::create( array( 'scripts' => array( $script ) ) ), false );
+		$manager->register();
+		$manager->enqueue_handle( 'editor', 'index.php' );
+		self::assertSame( array(), $GLOBALS['bn_assets']['script_queue'] );
+		$manager->enqueue_handle( 'editor', 'edit.php' );
+		self::assertSame( array( 'editor' ), array_column( $GLOBALS['bn_assets']['script_queue'], 0 ) );
+	}
+
+	/** Preserve distinct callback results when a manual request precedes the enqueue hook. */
+	public function test_mixed_enqueue_attaches_identical_inline_code_only_once(): void {
+		$scripts = array(
+			array(
+				'handle'     => 'static',
+				'src'        => '/static.js',
+				'add_inline' => 'start();',
+			),
+			array(
+				'handle'     => 'dynamic',
+				'src'        => '/dynamic.js',
+				'add_inline' => static fn( $context ) => $context['code'],
+			),
+		);
+		$manager = new DependencyManager( ConfigFactory::create( array( 'scripts' => $scripts ) ) );
+		$manager->register( array( 'code' => 'start();' ) );
+		$manager->enqueue_handle( 'static' );
+		$manager->enqueue_handle( 'dynamic', array( 'code' => 'update();' ) );
+		$GLOBALS['bn_assets']['hooks']['wp_enqueue_scripts'][10]();
+		self::assertSame( array( 'start();' ), $GLOBALS['bn_assets']['inline']['static'] );
+		self::assertSame( array( 'start();', 'update();' ), $GLOBALS['bn_assets']['inline']['dynamic'] );
+
+		// Deregistration removes inline code along with the script.
+		unset( $GLOBALS['bn_assets']['scripts']['static'], $GLOBALS['bn_assets']['inline']['static'] );
+		$manager->register( array( 'code' => 'update();' ) );
+		self::assertSame( array( 'start();' ), $GLOBALS['bn_assets']['inline']['static'] );
+	}
+
 	/** Only the first request supplies localization context. */
 	public function test_deferred_assets_keep_metadata_and_enqueue_only_once(): void {
 		$config  = ConfigFactory::create(

@@ -84,7 +84,7 @@ class ScriptHandler extends AbstractDependencyHandler {
 	 * @return bool Whether it is registered or not.
 	 */
 	public function is_registered( $handle ) {
-		return \wp_script_is( $handle, 'registered' );
+		return wp_script_is( $handle, 'registered' );
 	}
 
 	/**
@@ -96,6 +96,6 @@ class ScriptHandler extends AbstractDependencyHandler {
 	 * @return bool Whether it is enqueued or not.
 	 */
 	public function is_enqueued( $handle ) {
-		return \wp_script_is( $handle, 'enqueued' );
+		return wp_script_is( $handle, 'enqueued' );
 	}
 }

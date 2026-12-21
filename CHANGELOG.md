@@ -5,10 +5,13 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 ## Unreleased
 ### Changed
 - Require PHP 8.0 or later, Config 0.5+, Contracts 0.2+, Exceptions 0.3+ and Invoker 0.2+.
+- Keep PHP 7.4 sites on the 0.3.x line and their working lock file.
 
 ### Fixed
 - Preserve `in_footer` on WordPress 6.3 and later. Explicit script `args` take precedence there.
 - Treat omitted and null enqueue arguments like an empty array, so missing handles follow the same invocation error path.
+- Accept WordPress hook suffixes as context in `enqueue_handle()`.
+- Avoid adding identical inline code twice when mixing automatic registration and manual enqueueing. Preserve distinct callback results.
 
 ## [0.3.5] - 2020-01-11
 ### Fixed
